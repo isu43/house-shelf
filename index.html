@@ -309,10 +309,10 @@
 
             <form onsubmit="submitNewBook(event)" class="space-y-4">
                 
-                <!-- Title & Autocomplete with Google Books API -->
+                <!-- Title & Autocomplete with Rich Presets -->
                 <div class="relative">
                     <label class="text-xs font-bold text-warmBrown/80 block mb-1">作品タイトル <span class="text-rose-400">*</span></label>
-                    <input type="text" id="form-title" required autocomplete="off" oninput="onTitleInput(this.value)" placeholder="例: 名探偵コナン, 葬送のフリーレン" class="w-full bg-pastelCream border-2 border-woodLight/30 rounded-xl p-2.5 text-xs text-warmBrown focus:outline-none focus:border-sage">
+                    <input type="text" id="form-title" required autocomplete="off" oninput="onTitleInput(this.value)" placeholder="例: 名探偵コナン, 呪術廻戦, 推しの子" class="w-full bg-pastelCream border-2 border-woodLight/30 rounded-xl p-2.5 text-xs text-warmBrown focus:outline-none focus:border-sage">
                     
                     <div id="suggest-box" class="absolute left-0 right-0 top-full mt-1 bg-white border-2 border-woodLight/40 rounded-2xl shadow-xl z-50 max-h-48 overflow-y-auto hidden divide-y divide-pastelCream">
                         <!-- Auto-suggest items -->
@@ -447,6 +447,7 @@
 
     <!-- Application Script Logic -->
     <script>
+        // 豊富な定番プリセットリスト（ここに追加したい本をどんどん書き足せます！）
         const presetCandidates = [
             { title: '名探偵コナン', maxVol: 105, genre: 'マンガ', desc: '見た目は子供、頭脳は大人！難事件を解き明かす名作。', color: '#88A47C' },
             { title: '葬送のフリーレン', maxVol: 13, genre: 'マンガ', desc: '魔王討伐後の勇者一行の後日譚を描くファンタジー。', color: '#FF9AA2' },
@@ -455,13 +456,19 @@
             { title: 'ダンジョン飯', maxVol: 14, genre: 'マンガ', desc: 'モンスターを調理して食べる迷宮グルメアドベンチャー。', color: '#E8C5A8' },
             { title: '薬屋のひとりごと', maxVol: 13, genre: 'マンガ', desc: '後宮の毒味役が難事件を解決するミステリー。', color: '#C7CEEA' },
             { title: '変な家', maxVol: 2, genre: '小説', desc: '間取り図に隠された恐ろしい真相に迫る話題作。', color: '#8D6242' },
-            { title: 'ONE PIECE', maxVol: 111, genre: 'マンガ', desc: '大海賊時代を舞台にルフィが海賊王を目指す大冒険！', color: '#FF9AA2' }
+            { title: 'ONE PIECE', maxVol: 111, genre: 'マンガ', desc: '大海賊時代を舞台にルフィが海賊王を目指す大冒険！', color: '#FF9AA2' },
+            { title: '推しの子', maxVol: 14, genre: 'マンガ', desc: '芸能界の裏側を描く衝撃のサスペンス＆ドラマ。', color: '#FFD1DC' },
+            { title: 'ブルーロック', maxVol: 28, genre: 'マンガ', desc: '史上最もイカれたサッカーW杯育成漫画。', color: '#D8E2DC' },
+            { title: 'チェンソーマン', maxVol: 17, genre: 'マンガ', desc: '悪魔をその身に宿した少年のダークアクション。', color: '#E7C169' },
+            { title: 'キングダム', maxVol: 72, genre: 'マンガ', desc: '中国の春秋戦国時代を舞台にした大河アクション。', color: '#5C6B73' },
+            { title: 'ハイキュー!!', maxVol: 45, genre: 'マンガ', desc: '青春のすべてを賭けた高校バレーボール漫画。', color: '#A2B9A6' },
+            { title: '呪術廻戦', maxVol: 27, genre: 'マンガ', desc: '人間の負の感情から生まれる呪いと呪術師の戦い。', color: '#D8A7B1' },
+            { title: '成瀬は天下を取りにいく', maxVol: 1, genre: '小説', desc: '滋賀県大津市を舞台に全力で生きる少女の物語。', color: '#B1A6C7' }
         ];
 
         let books = JSON.parse(localStorage.getItem('house_shelf_user_books')) || [];
         let activeBookId = null;
         let activeGenreFilter = 'all';
-        let searchTimeout = null;
 
         window.onload = function() {
             if (books.length > 0) {
@@ -484,118 +491,47 @@
             document.getElementById('suggest-box').classList.add('hidden');
         }
 
-        // Google Books API integrated Autocomplete
-// タイトル入力時の処理（エラー対策版）
-function onTitleInput(val) {
-    const box = document.getElementById('suggest-box');
-    const query = val.trim();
+        // 爆速ローカル・サジェスト機能
+        function onTitleInput(val) {
+            const box = document.getElementById('suggest-box');
+            const query = val.trim().toLowerCase();
 
-    if (!query) {
-        box.classList.add('hidden');
-        return;
-    }
-
-    clearTimeout(searchTimeout);
-
-    // 1. まず手元の定番プリセット候補を即座に表示
-    const presetMatches = presetCandidates.filter(p => 
-        p.title.toLowerCase().includes(query.toLowerCase())
-    );
-
-    renderSuggestions(presetMatches, [], false, false);
-
-    // 2. 制限（429）を防ぐため、入力停止から「1秒後」にAPIを叩くように変更
-    searchTimeout = setTimeout(async () => {
-        try {
-            renderSuggestions(presetMatches, [], true, false); // 検索中表示
-
-            const response = await fetch(
-                `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5`
-            );
-            
-            // 429エラーなどのチェック
-            if (!response.ok) {
-                throw new Error('API制限またはネットワークエラー');
+            if (!query) {
+                box.classList.add('hidden');
+                return;
             }
 
-            const data = await response.json();
+            // プリセットから一致するものを即座に絞り込み
+            const matches = presetCandidates.filter(p => 
+                p.title.toLowerCase().includes(query)
+            );
 
-            const apiBooks = (data.items || []).map(item => {
-                const info = item.volumeInfo;
-                let genre = '小説';
-                const categories = (info.categories || []).join(' ');
-                if (categories.includes('Comics') || categories.includes('Graphic Novels')) {
-                    genre = 'マンガ';
-                } else if (categories.includes('Computers') || categories.includes('Business')) {
-                    genre = '実用・技術';
-                }
+            if (matches.length === 0) {
+                box.innerHTML = `
+                    <div class="p-3 text-center text-xs text-warmBrown/60">
+                        「${val}」はリストにありませんが、そのまま追加できます♪
+                    </div>
+                `;
+                box.classList.remove('hidden');
+                return;
+            }
 
-                return {
-                    title: info.title || 'タイトル不明',
-                    author: (info.authors || []).join(', '),
-                    genre: genre,
-                    desc: info.description || ''
-                };
-            });
-
-            renderSuggestions(presetMatches, apiBooks, false, true);
-        } catch (error) {
-            console.warn('API検索スキップまたは制限中:', error);
-            // APIが制限されてもプリセット候補だけで動き続けるようにする
-            renderSuggestions(presetMatches, [], false, true);
-        }
-    }, 1000); // 1000ミリ秒（1秒）に延長
-}
-
-        function renderSuggestions(presets, apiBooks, isLoading) {
-            const box = document.getElementById('suggest-box');
-            let html = '';
-
-            presets.forEach(m => {
+            box.innerHTML = matches.map(m => {
                 const safeTitle = m.title.replace(/'/g, "\\'");
                 const safeDesc = m.desc.replace(/'/g, "\\'").replace(/\n/g, ' ');
-                html += `
+                return `
                     <div onclick="selectPreset('${safeTitle}', ${m.maxVol}, '${m.genre}', '${safeDesc}', '${m.color}')" 
-                         class="p-3 hover:bg-pastelCream cursor-pointer text-xs flex items-center justify-between bg-sageLight/30">
+                         class="p-3 hover:bg-pastelCream cursor-pointer text-xs flex items-center justify-between">
                         <div>
-                            <span class="text-[9px] bg-sage text-white px-1.5 py-0.5 rounded mr-1">定番</span>
                             <strong class="text-warmBrown">${m.title}</strong>
-                            <span class="text-[10px] text-warmBrown/50 ml-1">全${m.maxVol}巻</span>
+                            <span class="text-[10px] text-warmBrown/50 ml-2">全${m.maxVol}巻 (${m.genre})</span>
                         </div>
                         <span class="text-[10px] text-sage font-bold">選ぶ <i class="fa-solid fa-chevron-right ml-1"></i></span>
                     </div>
                 `;
-            });
-
-            if (isLoading) {
-                html += `
-                    <div class="p-3 text-center text-[11px] text-warmBrown/50">
-                        <i class="fa-solid fa-spinner fa-spin mr-1 text-sage"></i> ネットから本を検索中...
-                    </div>
-                `;
-            }
-
-            apiBooks.forEach(b => {
-                const safeTitle = b.title.replace(/'/g, "\\'");
-                const safeDesc = b.desc.slice(0, 120).replace(/'/g, "\\'").replace(/\n/g, ' ');
-                html += `
-                    <div onclick="selectApiBook('${safeTitle}', '${b.genre}', '${safeDesc}')" 
-                         class="p-3 hover:bg-pastelCream cursor-pointer text-xs flex items-center justify-between">
-                        <div class="pr-2 overflow-hidden">
-                            <strong class="text-warmBrown block truncate">${b.title}</strong>
-                            <span class="text-[10px] text-warmBrown/50 block truncate">${b.author ? b.author + ' / ' : ''}${b.genre}</span>
-                        </div>
-                        <span class="text-[10px] text-sage font-bold flex-shrink-0">選ぶ <i class="fa-solid fa-chevron-right ml-1"></i></span>
-                    </div>
-                `;
-            });
-
-            if (html === '') {
-                box.classList.add('hidden');
-            } else {
-                box.innerHTML = html;
-                box.classList.remove('hidden');
-            }
+            }).join('');
+            
+            box.classList.remove('hidden');
         }
 
         function selectPreset(title, maxVol, genre, desc, color) {
@@ -609,15 +545,6 @@ function onTitleInput(val) {
             for (let r of colorRadios) {
                 if (r.value === color) r.checked = true;
             }
-            document.getElementById('suggest-box').classList.add('hidden');
-        }
-
-        function selectApiBook(title, genre, desc) {
-            document.getElementById('form-title').value = title;
-            document.getElementById('form-genre').value = genre;
-            document.getElementById('form-desc').value = desc;
-            document.getElementById('form-max-vol').value = 1;
-            document.getElementById('form-owned-range').value = '1';
             document.getElementById('suggest-box').classList.add('hidden');
         }
 
