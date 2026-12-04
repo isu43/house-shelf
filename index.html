@@ -485,57 +485,67 @@
         }
 
         // Google Books API integrated Autocomplete
-        function onTitleInput(val) {
-            const box = document.getElementById('suggest-box');
-            const query = val.trim();
+// タイトル入力時の処理（エラー対策版）
+function onTitleInput(val) {
+    const box = document.getElementById('suggest-box');
+    const query = val.trim();
 
-            if (!query) {
-                box.classList.add('hidden');
-                return;
+    if (!query) {
+        box.classList.add('hidden');
+        return;
+    }
+
+    clearTimeout(searchTimeout);
+
+    // 1. まず手元の定番プリセット候補を即座に表示
+    const presetMatches = presetCandidates.filter(p => 
+        p.title.toLowerCase().includes(query.toLowerCase())
+    );
+
+    renderSuggestions(presetMatches, [], false, false);
+
+    // 2. 制限（429）を防ぐため、入力停止から「1秒後」にAPIを叩くように変更
+    searchTimeout = setTimeout(async () => {
+        try {
+            renderSuggestions(presetMatches, [], true, false); // 検索中表示
+
+            const response = await fetch(
+                `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5`
+            );
+            
+            // 429エラーなどのチェック
+            if (!response.ok) {
+                throw new Error('API制限またはネットワークエラー');
             }
 
-            clearTimeout(searchTimeout);
+            const data = await response.json();
 
-            // 1. Filter presets instantly
-            const presetMatches = presetCandidates.filter(p => 
-                p.title.toLowerCase().includes(query.toLowerCase())
-            );
-
-            renderSuggestions(presetMatches, [], true);
-
-            // 2. Fetch from Google Books API after 400ms pause
-            searchTimeout = setTimeout(async () => {
-                try {
-                    const response = await fetch(
-                        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&langRestrict=ja`
-                    );
-                    const data = await response.json();
-
-                    const apiBooks = (data.items || []).map(item => {
-                        const info = item.volumeInfo;
-                        let genre = '小説';
-                        const categories = (info.categories || []).join(' ');
-                        if (categories.includes('Comics') || categories.includes('Graphic Novels')) {
-                            genre = 'マンガ';
-                        } else if (categories.includes('Computers') || categories.includes('Business')) {
-                            genre = '実用・技術';
-                        }
-
-                        return {
-                            title: info.title || 'タイトル不明',
-                            author: (info.authors || []).join(', '),
-                            genre: genre,
-                            desc: info.description || ''
-                        };
-                    });
-
-                    renderSuggestions(presetMatches, apiBooks, false);
-                } catch (error) {
-                    console.error('Google Books API error:', error);
-                    renderSuggestions(presetMatches, [], false);
+            const apiBooks = (data.items || []).map(item => {
+                const info = item.volumeInfo;
+                let genre = '小説';
+                const categories = (info.categories || []).join(' ');
+                if (categories.includes('Comics') || categories.includes('Graphic Novels')) {
+                    genre = 'マンガ';
+                } else if (categories.includes('Computers') || categories.includes('Business')) {
+                    genre = '実用・技術';
                 }
-            }, 400);
+
+                return {
+                    title: info.title || 'タイトル不明',
+                    author: (info.authors || []).join(', '),
+                    genre: genre,
+                    desc: info.description || ''
+                };
+            });
+
+            renderSuggestions(presetMatches, apiBooks, false, true);
+        } catch (error) {
+            console.warn('API検索スキップまたは制限中:', error);
+            // APIが制限されてもプリセット候補だけで動き続けるようにする
+            renderSuggestions(presetMatches, [], false, true);
         }
+    }, 1000); // 1000ミリ秒（1秒）に延長
+}
 
         function renderSuggestions(presets, apiBooks, isLoading) {
             const box = document.getElementById('suggest-box');
