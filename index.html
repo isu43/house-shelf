@@ -3190,7 +3190,7 @@
             return missing;
         }
 
-        function renderBookshelf() {
+function renderBookshelf() {
             const query = document.getElementById('app-search').value.toLowerCase().trim();
             const tiers = [
                 document.getElementById('tier-1'),
@@ -3222,18 +3222,25 @@
                 const isSelected = book.id === activeBookId;
                 const isMatchSearch = query !== '' && book.title.toLowerCase().includes(query);
 
+                // タイトルの長さに応じて幅と文字サイズを微調整
+                const titleLen = (book.title || '').length;
+                const baseWidth = Math.min(book.width || 38, 48);
+                const spineWidth = titleLen >= 22 ? Math.max(baseWidth, 44) : titleLen >= 14 ? Math.max(baseWidth, 40) : baseWidth;
+                const fontSizeClass = titleLen >= 24 ? 'text-[9px] leading-tight' : titleLen >= 15 ? 'text-[10px] leading-snug' : 'text-[10px] sm:text-xs leading-snug';
+
                 const spine = document.createElement('div');
-                spine.className = `book-spine flex flex-col justify-between p-1.5 ${isSelected ? 'pulled-out' : ''} ${isMatchSearch ? 'highlighted' : ''}`;
+                spine.className = `book-spine flex flex-col justify-between items-center p-1.5 overflow-hidden ${isSelected ? 'pulled-out' : ''} ${isMatchSearch ? 'highlighted' : ''}`;
                 spine.style.backgroundColor = book.color || '#88A47C';
-                spine.style.width = `${Math.min(book.width || 38, 48)}px`;
+                spine.style.width = `${spineWidth}px`;
                 spine.style.height = `${Math.min(book.height || 140, 155)}px`;
+                spine.title = `${book.title} (${(new Set(book.ownedArray || [])).size}/${book.maxVol}巻)`;
                 spine.onclick = () => selectBook(book.id);
 
                 const ownedSet = new Set(book.ownedArray || []);
 
                 spine.innerHTML = `
-                    <span class="writing-vertical font-cute font-bold text-[10px] sm:text-xs tracking-wider mx-auto mt-1 text-white">${book.title}</span>
-                    <span class="font-bold text-[9px] text-center bg-black/25 text-white rounded py-0.5">${ownedSet.size}/${book.maxVol}巻</span>
+                    <span class="spine-title writing-vertical font-cute font-bold ${fontSizeClass} tracking-wider text-white flex-1 min-h-0 overflow-hidden break-all my-0.5">${book.title}</span>
+                    <span class="w-full shrink-0 font-bold text-[9px] text-center bg-black/25 text-white rounded py-0.5 mt-1">${ownedSet.size}/${book.maxVol}巻</span>
                 `;
                 tiers[tierIndex].appendChild(spine);
             });
